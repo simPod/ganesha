@@ -64,6 +64,6 @@ The circuit breaker publishes events:
 
 ## Testing Patterns
 
-Tests are organized by component with extensive integration testing for storage adapters. VCR (Video Cassette Recorder) is used for HTTP interaction recording in Guzzle middleware tests.
+Tests are organized by component with extensive integration testing for storage adapters. Guzzle middleware tests answer requests with Guzzle's `MockHandler`.
 
 The test structure mirrors the source structure under `tests/Ackintosh/` with comprehensive coverage of both strategies and all storage adapters.

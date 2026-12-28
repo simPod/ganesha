@@ -10,7 +10,9 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\ServerException;
+use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 
 class GuzzleMiddlewareTest extends TestCase
@@ -38,11 +40,10 @@ class GuzzleMiddlewareTest extends TestCase
 
     /**
      * @test
-     * @vcr guzzle_responses.yml
      */
     public function recordsSuccessOn200()
     {
-        $client = $this->buildClient();
+        $client = $this->buildClient(null, new Response(200));
         $response = $client->get('http://api.example.com/awesome_resource/200');
 
         $this->assertSame(200, $response->getStatusCode());
@@ -54,11 +55,10 @@ class GuzzleMiddlewareTest extends TestCase
 
     /**
      * @test
-     * @vcr guzzle_responses.yml
      */
     public function recordsSuccessOn400()
     {
-        $client = $this->buildClient();
+        $client = $this->buildClient(null, new Response(400));
 
         try {
             $client->get('http://api.example.com/awesome_resource/400');
@@ -76,11 +76,10 @@ class GuzzleMiddlewareTest extends TestCase
 
     /**
      * @test
-     * @vcr guzzle_responses.yml
      */
     public function recordsSuccessOn500()
     {
-        $client = $this->buildClient();
+        $client = $this->buildClient(null, new Response(500));
 
         try {
             $client->get('http://api.example.com/awesome_resource/500');
@@ -98,13 +97,12 @@ class GuzzleMiddlewareTest extends TestCase
 
     /**
      * @test
-     * @vcr guzzle_responses.yml
      */
     public function failureDetectorControlsIfResponseIsFailure()
     {
         $failureDetector = $this->createMock(FailureDetectorInterface::class);
         $failureDetector->expects($this->once())->method('isFailureResponse')->willReturn(true);
-        $client = $this->buildClient($failureDetector);
+        $client = $this->buildClient($failureDetector, new Response(200));
         $response = $client->get('http://api.example.com/awesome_resource/200');
 
         $this->assertSame(200, $response->getStatusCode());
@@ -184,9 +182,11 @@ class GuzzleMiddlewareTest extends TestCase
     }
 
     /**
+     * @param Response|null $response Answer the request with this response instead of sending it
+     *
      * @return Client
      */
-    private function buildClient(?FailureDetectorInterface $failureDetector = null)
+    private function buildClient(?FailureDetectorInterface $failureDetector = null, ?Response $response = null)
     {
         $ganesha = Builder::withRateStrategy()
             ->timeWindow(30)
@@ -198,7 +198,7 @@ class GuzzleMiddlewareTest extends TestCase
 
 
         $middleware = new GuzzleMiddleware($ganesha, null, $failureDetector);
-        $handlers = HandlerStack::create();
+        $handlers = HandlerStack::create($response === null ? null : new MockHandler([$response]));
         $handlers->push($middleware);
 
         return new Client(['handler' => $handlers]);
