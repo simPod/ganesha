@@ -161,10 +161,6 @@ final class RedisRate
             return $recoveryOnly ? null : $this->untrackedPermit();
         }
 
-        if ($recoveryOnly && $result[1] !== 1) {
-            return null;
-        }
-
         return new RequestPermit(function (bool $failed) use ($keys, $token, $result): void {
             try {
                 $this->redis->executeCommand($this->redis->createCommand('EVAL', [
