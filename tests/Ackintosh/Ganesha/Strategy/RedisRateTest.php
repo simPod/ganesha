@@ -7,6 +7,7 @@ use PHPUnit\Framework\TestCase;
 use Predis\Client;
 use Predis\ClientException;
 use Predis\ClientInterface;
+use Predis\Response\Error;
 
 final class RedisRateTest extends TestCase
 {
@@ -109,6 +110,40 @@ final class RedisRateTest extends TestCase
 
         self::assertNull($breaker->tryAcquireRecovery($this->service));
         $this->acquire($breaker)->succeed();
+    }
+
+    public function testARedisErrorReplySkipsRecoveryButAllowsARealRequest(): void
+    {
+        // A client that does not throw server errors returns them as replies.
+        $redis = $this->createStub(ClientInterface::class);
+        $redis->method('createCommand')->willReturnCallback($this->redis->createCommand(...));
+        $redis->method('executeCommand')->willReturn(new Error('ERR Error running script'));
+        $breaker = new RedisRate($redis, 100, 1, 60, 60, 60);
+
+        self::assertNull($breaker->tryAcquireRecovery($this->service));
+        $this->acquire($breaker)->succeed();
+    }
+
+    public function testAFailedProbeRestartsTheCooldown(): void
+    {
+        $breaker = new RedisRate($this->redis, 100, 1, 60, 2, 1);
+        $this->acquire($breaker)->fail();
+
+        usleep(2_100_000);
+
+        $probe = $breaker->tryAcquireRecovery($this->service);
+        self::assertInstanceOf(RequestPermit::class, $probe);
+        $probe->fail();
+
+        usleep(1_200_000);
+
+        // The probe's lease would have expired by now. Only a restarted cooldown still rejects.
+        self::assertNull($breaker->tryAcquireRecovery($this->service));
+        self::assertNull($breaker->tryAcquire($this->service));
+
+        usleep(1_000_000);
+
+        self::assertInstanceOf(RequestPermit::class, $breaker->tryAcquireRecovery($this->service));
     }
 
     public function testAnOldRequestCannotChangeRecreatedState(): void
