@@ -22,9 +22,9 @@ final class PredisRedisClientInterfaceTestDouble implements ClientInterface
     /**
      * {@inheritdoc}
      */
-    public function getProfile()
+    public function getCommandFactory()
     {
-        return $this->client->getProfile();
+        return $this->client->getCommandFactory();
     }
 
     /**
